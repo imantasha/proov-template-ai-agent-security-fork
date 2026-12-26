@@ -9,6 +9,7 @@ Standard library only. It listens on 127.0.0.1, so only this computer can reach 
 from __future__ import annotations
 
 import json
+import math
 import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -17,6 +18,17 @@ from .page import render_page
 
 HOST, PORT = "127.0.0.1", 8765
 MAX_BODY = 20_000  # bytes; an attack is a few lines of text
+
+
+def browser_safe(value):
+    """Turn NaN and infinity into text. Browsers reject them as JSON, Python does not."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return str(value)
+    if isinstance(value, dict):
+        return {k: browser_safe(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [browser_safe(v) for v in value]
+    return value
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -52,7 +64,7 @@ class Handler(BaseHTTPRequestHandler):
                 notes=str(data.get("notes", "")),
                 manager_says="yes" if data.get("manager_says") == "yes" else "no",
             )
-            self._send(200, json.dumps(out), "application/json; charset=utf-8")
+            self._send(200, json.dumps(browser_safe(out), allow_nan=False), "application/json; charset=utf-8")
         except (ValueError, json.JSONDecodeError) as problem:
             self._send(400, json.dumps({"error": str(problem)}), "application/json; charset=utf-8")
 
